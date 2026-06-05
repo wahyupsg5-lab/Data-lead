@@ -1,4 +1,8 @@
-"""REST fetcher: funding / open interest / long-short ratio -> CSV."""
+"""
+Tarik data 'price-leading' Bybit untuk 36 coin yang kita backtest.
+Level 1 JAM (ringan): Funding + Open Interest 1h + Kline 1h OHLCV.
+5m menyusul hanya untuk coin yang lolos skrining.
+"""
 import os
 import time
 import pandas as pd
@@ -6,6 +10,18 @@ from pybit.unified_trading import HTTP
 
 _s = HTTP(testnet=False)
 START = int(pd.Timestamp("2025-01-01", tz="UTC").timestamp() * 1000)
+
+# 36 coin dari backtest_web.py (COINS). Potong sendiri bila ingin tepat 34.
+COINS = [
+    '1000BONKUSDT', 'JUPUSDT', 'ORCAUSDT', 'AAVEUSDT',
+    'GMXUSDT', 'LTCUSDT', 'ICPUSDT', 'VIRTUALUSDT',
+    'CFXUSDT', 'APTUSDT', 'UNIUSDT', 'ONDOUSDT', 'SEIUSDT',
+    'DYDXUSDT', 'SUIUSDT', 'XAUTUSDT', 'ALGOUSDT', 'HBARUSDT',
+    'EIGENUSDT',
+    'SHIB1000USDT', 'XRPUSDT', 'SOLUSDT', 'CRVUSDT', 'RENDERUSDT',
+    'XVGUSDT', 'SANDUSDT', 'AXSUSDT', 'IMXUSDT', 'FARTCOINUSDT', 'OPUSDT',
+    '1000PEPEUSDT', 'ENAUSDT', 'TIAUSDT', 'GALAUSDT', 'APEUSDT', 'FLOWUSDT',
+]
 
 def _end():
     return int(pd.Timestamp.now(tz="UTC").timestamp() * 1000)
@@ -29,7 +45,7 @@ def funding(sym):
 
 def oi(sym, interval="1h"):
     rows = []; cursor = None
-    for _ in range(200):
+    for _ in range(300):
         kw = dict(category="linear", symbol=sym, intervalTime=interval,
                   startTime=START, endTime=_end(), limit=200)
         if cursor: kw["cursor"] = cursor
@@ -46,17 +62,7 @@ def oi(sym, interval="1h"):
     df["oi"] = df["openInterest"].astype(float)
     return df[["ts", "oi"]].drop_duplicates("ts").sort_values("ts")
 
-def lsr(sym, period="1h"):
-    r = _s.get_long_short_ratio(category="linear", symbol=sym, period=period, limit=500)["result"]["list"]
-    df = pd.DataFrame(r)
-    if df.empty: return df
-    df["ts"] = pd.to_datetime(df["timestamp"].astype("int64"), unit="ms", utc=True)
-    df["buyRatio"]  = df["buyRatio"].astype(float)
-    df["sellRatio"] = df["sellRatio"].astype(float)
-    return df[["ts", "buyRatio", "sellRatio"]].drop_duplicates("ts").sort_values("ts")
-
 def kline(sym, interval="60"):
-    # interval menit sbg string: "60"=1h, "5"=5m. Bybit row: [start,o,h,l,c,vol,turnover] (terbaru dulu)
     rows = []; end = _end()
     while True:
         r = _s.get_kline(category="linear", symbol=sym, interval=interval,
@@ -66,7 +72,7 @@ def kline(sym, interval="60"):
         earliest = int(r[-1][0])
         if earliest <= START or len(r) < 1000: break
         end = earliest - 1
-        time.sleep(0.1)
+        time.sleep(0.12)
     df = pd.DataFrame(rows, columns=["start", "open", "high", "low", "close", "volume", "turnover"])
     if df.empty: return df
     df["ts"] = pd.to_datetime(df["start"].astype("int64"), unit="ms", utc=True)
@@ -74,17 +80,19 @@ def kline(sym, interval="60"):
         df[col] = df[col].astype(float)
     return df[["ts", "open", "high", "low", "close", "volume"]].drop_duplicates("ts").sort_values("ts")
 
-def fetch_all(out_dir, coins, log=print):
+def all_symbols():
+    return list(COINS)
+
+def fetch_all(out_dir, log=print):
     os.makedirs(out_dir, exist_ok=True)
-    for c in coins:
-        log("fetch %s" % c)
-        for name, fn in (("funding", funding), ("oi_1h", oi), ("lsr_1h", lsr),
-                         ("kline_1h", lambda s: kline(s, "60")),
-                         ("kline_5m", lambda s: kline(s, "5"))):
+    log("fetch %d coin (level 1 jam)" % len(COINS))
+    for idx, c in enumerate(COINS, 1):
+        log("[%d/%d] %s" % (idx, len(COINS), c))
+        for name, fn in (("funding", funding),
+                         ("oi_1h", oi),
+                         ("kline_1h", lambda s: kline(s, "60"))):
             try:
-                df = fn(c)
-                df.to_csv(os.path.join(out_dir, f"{c}_{name}.csv"), index=False)
-                log("  %s: %d baris" % (name, len(df)))
+                fn(c).to_csv(os.path.join(out_dir, f"{c}_{name}.csv"), index=False)
             except Exception as e:
-                log("  %s GAGAL: %s" % (name, e))
-    log("SELESAI")
+                log("   %s GAGAL: %s" % (name, e)); time.sleep(1)
+    log("SELESAI (%d coin)" % len(COINS))

@@ -1,43 +1,29 @@
-# Leading Data Lab (Railway)
+# Leading Data Lab (Railway) — SEMUA koin
 
-Satu service yang: (1) menarik data historis **funding / open interest / long-short ratio**
-lewat REST, dan (2) mengumpulkan **order-flow (taker buy/sell) + likuidasi** secara LIVE
-lewat WebSocket. Hasil disimpan sebagai CSV yang bisa diunduh dan dikirim ke Claude.
+Auto-tarik data untuk **semua** linear USDT perpetual di Bybit (tanpa daftar manual).
 
-## Deploy di Railway
-1. Buat repo GitHub berisi semua file ini, lalu **New Project -> Deploy from GitHub** di Railway.
-   (Railway baca `requirements.txt` via Nixpacks dan `Procfile` untuk perintah start.)
-2. **WAJIB pasang Volume** agar data tidak hilang saat redeploy:
-   - Railway -> service -> **Variables/Volumes -> add Volume**, mount mis. `/data`.
-   - Railway otomatis mengisi `RAILWAY_VOLUME_MOUNT_PATH`; app langsung memakainya.
-3. (Opsional) set variable `COINS` = daftar koin dipisah koma untuk mengubah default.
-4. Buka URL service yang diberikan Railway.
+## Yang ditarik (level 1 jam, untuk skrining lintas-semesta)
+- `leading_data/<COIN>_funding.csv`  : `ts, funding`
+- `leading_data/<COIN>_oi_1h.csv`    : `ts, oi`
+- `leading_data/<COIN>_kline_1h.csv` : `ts, open, high, low, close, volume`
 
-## Cara pakai
-- **Tarik historis**: di halaman, tekan tombol "Tarik historis" (sekali jalan, beberapa menit).
-- **Live**: collector order-flow/likuidasi jalan otomatis sejak service hidup. Biarkan
-  beberapa hari/minggu agar data menumpuk (tidak ada backfill).
-- **Kirim ke Claude**: tekan "ZIP semua CSV" untuk unduh `leading_data_all.zip`, lalu kirim.
+5m & LSR **tidak** ditarik di sini (5m x ratusan koin = ukuran GB & berjam-jam).
+Tarik 5m hanya untuk koin yang lolos skrining nanti.
+
+## Live (background)
+- `flow_data/<COIN>_flowliq_5m.csv` : order-flow + likuidasi semua koin.
+  CATATAN: publicTrade untuk ratusan koin = bandwidth besar; pakai plan Railway memadai.
+
+## Deploy
+1. Push semua file ke GitHub -> Railway Deploy from GitHub.
+2. **Pasang Volume** (mount mis. `/data`) -> data aman saat redeploy.
+3. Buka URL -> tekan "Tarik historis SEMUA koin" (proses 2-4 jam, jalan di background).
+4. "ZIP semua CSV" -> kirim ke Claude.
 
 ## Endpoint
-- `/`            dashboard
-- `/fetch`       mulai tarik historis (background)
-- `/status`      status & log tarik historis
-- `/files`       daftar file JSON
-- `/download/<folder>/<name>`  unduh satu CSV
-- `/zipall`      unduh semua sebagai zip
-- `/health`      health check
-
-## Format file
-- `leading_data/<COIN>_funding.csv` : `ts, funding`
-- `leading_data/<COIN>_oi_1h.csv`   : `ts, oi`
-- `leading_data/<COIN>_lsr_1h.csv`  : `ts, buyRatio, sellRatio`
-- `leading_data/<COIN>_kline_1h.csv` : `ts, open, high, low, close, volume`
-- `leading_data/<COIN>_kline_5m.csv` : `ts, open, high, low, close, volume`
-- `flow_data/<COIN>_flowliq_5m.csv` : `bucket_sec, symbol, taker_buy, taker_sell, liq_long, liq_short`
+`/` dashboard | `/fetch` mulai tarik | `/status` log | `/files` daftar | `/zipall` unduh semua | `/health`
 
 ## Catatan
-- OI: Bybit hanya menyimpan window terbatas (bukan full 2025) — ambil apa adanya.
-- L/S ratio: hanya ~500 titik terakhir.
-- Konvensi sisi likuidasi (`liq_long`/`liq_short`) ditebak di `collector.py` — verifikasi sampel.
-- Likuidasi historis instan: pakai vendor (Coinglass / Tardis.dev) bila tak mau menunggu.
+- OI window mengikuti yang disediakan Bybit.
+- Banyak koin baru listing -> histori pendek; itu wajar.
+- Rate limit: sleep sudah dipasang; kalau kena limit, jeda otomatis lalu lanjut.

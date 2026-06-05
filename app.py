@@ -18,19 +18,20 @@ FLOW_DIR = os.path.join(DATA_DIR, "flow_data")
 for d in (LEAD_DIR, FLOW_DIR):
     os.makedirs(d, exist_ok=True)
 
-COINS = [c.strip() for c in os.environ.get(
-    "COINS", "SUIUSDT,AAVEUSDT,APTUSDT,LTCUSDT,HBARUSDT,JUPUSDT").split(",") if c.strip()]
-
 app = Flask(__name__)
 fetch_status = {"running": False, "done": False, "log": []}
 
-# collector live mulai saat boot
-collector.start_collector(FLOW_DIR, COINS)
+# collector live mulai saat boot (semua koin; order-flow semua koin = bandwidth besar)
+try:
+    _live_coins = fetcher.all_symbols()
+except Exception as e:
+    print("all_symbols gagal saat boot:", e, flush=True); _live_coins = []
+collector.start_collector(FLOW_DIR, _live_coins)
 
 def _run_fetch():
     fetch_status.update(running=True, done=False, log=[])
     try:
-        fetcher.fetch_all(LEAD_DIR, COINS, lambda m: fetch_status["log"].append(m))
+        fetcher.fetch_all(LEAD_DIR, lambda m: fetch_status["log"].append(m))
         fetch_status["done"] = True
     except Exception as e:
         fetch_status["log"].append("ERROR: %s" % e)
@@ -94,10 +95,11 @@ td,th{text-align:left;padding:4px 6px;border-bottom:1px solid #232733}
 .small{color:#8b93a7;font-size:12px} pre{white-space:pre-wrap;font-size:12px;color:#9fe0a0}
 </style></head><body>
 <h1>Leading Data Lab</h1>
-<p class=small>Koin: {{coins|join(', ')}}</p>
+<p class=small>Koin: {{coins|length}} linear USDT perp (otomatis dari Bybit)</p>
 <div class=card>
-  <b>1. Historis (funding / OI / L/S ratio)</b><br>
-  <p class=small>Sekali jalan via REST. OI window terbatas, L/S ratio ~500 titik terakhir.</p>
+  <b>1. Historis SEMUA koin (funding / OI / kline 1h)</b><br>
+  <p class=small>36 coin backtest, level 1 jam (funding/OI/kline_1h). 5m menyusul untuk yang lolos.
+  5m x ratusan koin = GB & berjam-jam). Proses bisa 2-4 jam; biarkan jalan di background.</p>
   <button onclick="doFetch()">Tarik historis</button>
   <pre id=log></pre>
 </div>
@@ -128,7 +130,7 @@ async function doFetch(){
 
 @app.route("/")
 def home():
-    return render_template_string(PAGE, coins=COINS, files=_files())
+    return render_template_string(PAGE, coins=_live_coins, files=_files())
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
