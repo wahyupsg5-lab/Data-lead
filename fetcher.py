@@ -55,11 +55,32 @@ def lsr(sym, period="1h"):
     df["sellRatio"] = df["sellRatio"].astype(float)
     return df[["ts", "buyRatio", "sellRatio"]].drop_duplicates("ts").sort_values("ts")
 
+def kline(sym, interval="60"):
+    # interval menit sbg string: "60"=1h, "5"=5m. Bybit row: [start,o,h,l,c,vol,turnover] (terbaru dulu)
+    rows = []; end = _end()
+    while True:
+        r = _s.get_kline(category="linear", symbol=sym, interval=interval,
+                         start=START, end=end, limit=1000)["result"]["list"]
+        if not r: break
+        rows += r
+        earliest = int(r[-1][0])
+        if earliest <= START or len(r) < 1000: break
+        end = earliest - 1
+        time.sleep(0.1)
+    df = pd.DataFrame(rows, columns=["start", "open", "high", "low", "close", "volume", "turnover"])
+    if df.empty: return df
+    df["ts"] = pd.to_datetime(df["start"].astype("int64"), unit="ms", utc=True)
+    for col in ["open", "high", "low", "close", "volume"]:
+        df[col] = df[col].astype(float)
+    return df[["ts", "open", "high", "low", "close", "volume"]].drop_duplicates("ts").sort_values("ts")
+
 def fetch_all(out_dir, coins, log=print):
     os.makedirs(out_dir, exist_ok=True)
     for c in coins:
         log("fetch %s" % c)
-        for name, fn in (("funding", funding), ("oi_1h", oi), ("lsr_1h", lsr)):
+        for name, fn in (("funding", funding), ("oi_1h", oi), ("lsr_1h", lsr),
+                         ("kline_1h", lambda s: kline(s, "60")),
+                         ("kline_5m", lambda s: kline(s, "5"))):
             try:
                 df = fn(c)
                 df.to_csv(os.path.join(out_dir, f"{c}_{name}.csv"), index=False)

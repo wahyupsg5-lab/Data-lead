@@ -32,6 +32,8 @@ lewat WebSocket. Hasil disimpan sebagai CSV yang bisa diunduh dan dikirim ke Cla
 - `leading_data/<COIN>_funding.csv` : `ts, funding`
 - `leading_data/<COIN>_oi_1h.csv`   : `ts, oi`
 - `leading_data/<COIN>_lsr_1h.csv`  : `ts, buyRatio, sellRatio`
+- `leading_data/<COIN>_kline_1h.csv` : `ts, open, high, low, close, volume`
+- `leading_data/<COIN>_kline_5m.csv` : `ts, open, high, low, close, volume`
 - `flow_data/<COIN>_flowliq_5m.csv` : `bucket_sec, symbol, taker_buy, taker_sell, liq_long, liq_short`
 
 ## Catatan
